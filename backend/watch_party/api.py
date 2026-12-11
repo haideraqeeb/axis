@@ -4,8 +4,23 @@ api = Blueprint("api", __name__, url_prefix="/api")
 
 
 @api.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "ok"}
+def health() -> dict[str, str | bool]:
+    result: dict[str, str | bool] = {"status": "ok"}
+    if "watch_party_shutdown" in current_app.extensions:
+        result["can_quit"] = True
+    return result
+
+
+@api.post("/app/quit")
+def quit_app() -> Response:
+    shutdown = current_app.extensions.get("watch_party_shutdown")
+    if shutdown is None:
+        abort(404)
+    if not request.is_json or request.headers.get("Origin") != request.host_url.rstrip("/"):
+        abort(403)
+    response = jsonify(status="quitting")
+    response.call_on_close(shutdown)
+    return response
 
 
 @api.get("/network")

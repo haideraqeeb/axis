@@ -10,7 +10,7 @@ export type NetworkStatus = {
 export type LocalStatus =
   | { kind: 'checking' }
   | { kind: 'unavailable' }
-  | { kind: 'ready'; network: NetworkStatus }
+  | { kind: 'ready'; network: NetworkStatus; canQuit: boolean }
 
 export async function readLocalStatus(signal: AbortSignal): Promise<LocalStatus> {
   const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(5000)])
@@ -26,7 +26,7 @@ export async function readLocalStatus(signal: AbortSignal): Promise<LocalStatus>
     return { kind: 'unavailable' }
   }
 
-  return { kind: 'ready', network: networkData }
+  return { kind: 'ready', network: networkData, canQuit: healthData.can_quit === true }
 }
 
 export async function startNetworkSetup() {
@@ -37,4 +37,14 @@ export async function startNetworkSetup() {
     signal: AbortSignal.timeout(5000),
   })
   if (!response.ok) throw new Error('Could not start Tailscale setup')
+}
+
+export async function quitLocalApp() {
+  const response = await fetch('/api/app/quit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+    signal: AbortSignal.timeout(5000),
+  })
+  if (!response.ok) throw new Error('Could not quit Watch Party')
 }

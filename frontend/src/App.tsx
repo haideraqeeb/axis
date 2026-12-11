@@ -4,7 +4,7 @@ import { rememberPlayer, restoredPlayer, type PlayerTarget } from './playback'
 import { PlayerScreen } from './PlayerScreen'
 import { HostScreen, JoinScreen } from './RoomScreens'
 import { NetworkScreen } from './screens'
-import { readLocalStatus, startNetworkSetup, type LocalStatus } from './status'
+import { quitLocalApp, readLocalStatus, startNetworkSetup, type LocalStatus } from './status'
 
 const screens = [
   { id: 'host', label: 'Host a room' },
@@ -29,6 +29,7 @@ export function App() {
   const [status, setStatus] = useState<LocalStatus>({ kind: 'checking' })
   const [statusCheck, setStatusCheck] = useState(0)
   const [starting, setStarting] = useState(false)
+  const [quitState, setQuitState] = useState<'running' | 'quitting' | 'quit' | 'error'>('running')
   const [player, setPlayer] = useState(restoredPlayer)
   const [roomFile, setRoomFile] = useState<RoomFile | null>(null)
   const onNetworkScreen = screen === 'network'
@@ -77,6 +78,16 @@ export function App() {
     }
   }
 
+  async function quit() {
+    setQuitState('quitting')
+    try {
+      await quitLocalApp()
+      setQuitState('quit')
+    } catch {
+      setQuitState('error')
+    }
+  }
+
   function openPlayer(target: PlayerTarget) {
     rememberPlayer(target)
     setPlayer(target)
@@ -104,12 +115,19 @@ export function App() {
           <span className="brand-mark" aria-hidden="true" />
           Watch Party
         </a>
-        <span className="status" role="status" data-state={status.kind}>
-          {localLabel}
-        </span>
+        <div className="app-controls">
+          <span className="status" role="status" data-state={status.kind}>
+            {quitState === 'quit' ? 'Watch Party has quit' : quitState === 'error' ? 'Could not quit Watch Party' : localLabel}
+          </span>
+          {status.kind === 'ready' && status.canQuit && quitState !== 'quit' && (
+            <button className="secondary" type="button" onClick={quit} disabled={quitState === 'quitting'}>
+              {quitState === 'quitting' ? 'Quitting…' : 'Quit app'}
+            </button>
+          )}
+        </div>
       </header>
 
-      <main className="workspace">
+      {quitState !== 'quit' && <main className="workspace">
         <nav className="screen-nav" aria-label="Watch Party">
           {screens.map(({ id, label }) => (
             <a key={id} href={`#${id}`} aria-current={screen === id ? 'page' : undefined}>
@@ -130,7 +148,7 @@ export function App() {
         {screen === 'player' && (
           <PlayerScreen key={player ? `${player.role}:${player.roomId}` : 'empty'} target={player} roomFile={roomFile} onFile={setRoomFile} />
         )}
-      </main>
+      </main>}
     </div>
   )
 }
