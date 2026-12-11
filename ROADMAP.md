@@ -37,3 +37,11 @@ The host can stream a seekable MP4 through the private Tailscale room bridge or 
 Build a PyInstaller bundle on each target OS containing the Python runtime, built frontend, and matching Go helper. Keep application state outside the install directory. Verify the first-run flow on a Mac and Windows PC on different networks.
 
 **Done when** both packaged builds complete sign-in, invitation, playback, seeking, subtitle changes, and reconnect. Check error states for an invalid invite, a full room, missing torrent seeders, and an interrupted connection.
+
+### Two-network test
+
+1. Extract both packages and launch them on separate internet connections. Sign in to the same tailnet, quit the apps, and reopen them. Confirm both restore their connection.
+2. Host a room on the Mac with the same MP4 on both devices. Share the invite and open the player on Windows. Play, pause, and seek from each laptop. Try an invalid invite and try the valid invite in a fresh browser session after the guest has joined.
+3. Host a new room with **Stream to my guest** and open the video on Windows. Add SRT and WebVTT tracks, switch tracks, and seek. Refresh the guest tab, then briefly disconnect and restore the guest's network. Check that the guest catches up and still has the selected subtitles.
+4. Repeat playback with a well-seeded, authorized torrent. Try the magnet and the torrent file, then try one without available seeds and check the waiting state.
+5. Stream a short 4K MP4 from the host. Record time to first picture and whether playback buffers on this connection.

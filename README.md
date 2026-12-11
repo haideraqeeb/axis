@@ -2,6 +2,28 @@
 
 A two-person watch party that runs locally on each laptop. The **Network Setup** screen connects through a bundled Tailscale helper. Each room has a host and one guest. See [ROADMAP.md](ROADMAP.md) for playback and streaming milestones.
 
+## Run the packaged app
+
+1. Extract the archive for your platform. On Apple silicon macOS, open **Watch Party.app**. On Windows x64, open **Watch Party.exe** from inside the extracted **Watch Party** folder so its support files stay beside it.
+2. The app opens your default browser at [http://127.0.0.1:5000](http://127.0.0.1:5000). If the port is occupied, close the app using it and launch Watch Party again.
+3. Follow [Connect both laptops](#connect-both-laptops) for the first sign-in. Select **Quit app** in the browser to end your session and stop the local app.
+
+The bundles include the runtime and Tailscale helper. macOS builds use ad-hoc signing and Windows builds are unsigned, so the operating system may show a first-launch prompt. The startup log is in `~/Library/Application Support/Watch Party/watch-party.log` on macOS and `%LOCALAPPDATA%\Watch Party\watch-party.log` on Windows.
+
+### Build and verify the archives
+
+These commands are for a build machine. Use the source prerequisites below and a virtual environment with native Python 3.13. On macOS, select the macOS 14 wheel explicitly so newer build hosts package the older-compatible torrent library.
+
+```sh
+python -m pip download --only-binary=:all: --no-deps --platform macosx_14_0_arm64 --dest build/package-wheels libtorrent==2.0.15
+python -m pip install -e . pyinstaller==6.22.3 build/package-wheels/libtorrent-2.0.15-cp313-cp313-macosx_14_0_arm64.whl
+python packaging/build.py
+```
+
+On Windows x64, use `python -m pip install -e . pyinstaller==6.22.3` and `python packaging/build.py`. The manual GitHub Actions workflow runs these steps on a Windows runner. [Package Windows x64](https://github.com/haideraqeeb/axis/actions/workflows/package-windows.yml)
+
+The builder runs the source tests, freezes the app, then tests the extracted archive with an empty runtime `PATH` and a fresh local profile. Finished archives and SHA-256 checksums go in `dist/`.
+
 ## Build and run from source
 
 Use Python 3.13, Node.js 22.12 or newer, and Go 1.27.4 or newer. Node.js and Go are build-time tools. Rebuild the frontend and Watch Party helper (version 0.5.0 or newer) on both laptops for shared MP4 and subtitles. Reinstall the local Python package to pick up the subtitle parser. The app starts the helper when you connect or restore a saved connection. You can run the local screens before signing in.
