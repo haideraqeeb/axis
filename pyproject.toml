@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "watch-party"
+version = "0.1.0"
+description = "A private watch party that runs on both viewers' laptops"
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "Flask>=3.1.3,<4",
+    "Flask-SocketIO>=5.7.2,<6",
+    "libtorrent==2.0.15",
+    "webvtt-py==0.8.0",
+]
+
+[project.scripts]
+watch-party = "watch_party.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["backend"]
+
+[tool.setuptools.package-data]
+watch_party = ["web_dist/*.html", "web_dist/assets/*", "bin/watch-party-net", "bin/watch-party-net.exe"]
