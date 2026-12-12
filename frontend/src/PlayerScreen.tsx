@@ -44,10 +44,14 @@ export function PlayerScreen({
   }, [target])
 
   return (
-    <section className="screen" aria-labelledby="player-title">
+    <section className="screen player-screen" aria-labelledby="player-title">
       <header className="screen-header">
-        <h1 id="player-title">Player</h1>
-        {room && <p className="room-title">{room.source.title}</p>}
+        {target && room && (
+          <a className="back-link" href={target.role === 'host' ? '#host' : '#join'}>
+            <span aria-hidden="true">←</span> Back to room
+          </a>
+        )}
+        <h1 className="room-title" id="player-title">{room?.source.title || 'Player'}</h1>
       </header>
       {target && room && (room.source.local_video || room.torrent_session) ? (
         <RoomPlayer
@@ -104,7 +108,7 @@ function RoomPlayer({
   }
 
   return (
-    <div className="panel">
+    <div className="panel theater-panel">
       <span className="status" role="status" data-state={playback.connection}>{status}</span>
       {room.torrent_session && room.source.torrent_video ? (
         <TorrentPlayer

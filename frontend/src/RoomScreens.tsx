@@ -5,15 +5,9 @@ import { TorrentDraft } from './TorrentDraft'
 import { discardTorrent, prepareTorrent, type TorrentStatus } from './torrents'
 import {
   createRoom, createSharedRoom, currentRoom, endRoom, inviteCode, joinRoom, rememberInvite, rememberedInvite,
-  reserveSeat, savedReservation,
+  reserveSeat, roomSources, savedReservation,
   type HostedRoom, type Reservation, type Room, type SourceKind,
 } from './rooms'
-
-const sources = [
-  { id: 'magnet', label: 'Magnet link' },
-  { id: 'torrent', label: 'Torrent file' },
-  { id: 'video', label: 'Local video' },
-] as const
 
 function networkPrompt(connected: boolean) {
   return connected ? null : <p>Connect both apps in <a href="#network">Network setup</a>.</p>
@@ -24,14 +18,15 @@ function errorMessage(error: unknown) {
 }
 
 export function HostScreen({
-  connected, onOpenPlayer, onFile, onRoomEnded,
+  initialSource, connected, onOpenPlayer, onFile, onRoomEnded,
 }: {
+  initialSource?: SourceKind
   connected: boolean
   onOpenPlayer: (target: PlayerTarget) => void
   onFile: (file: RoomFile) => void
   onRoomEnded: (roomId: string) => void
 }) {
-  const [source, setSource] = useState<SourceKind>('magnet')
+  const [source, setSource] = useState<SourceKind>(initialSource ?? 'video')
   const [room, setRoom] = useState<HostedRoom | null>()
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
@@ -205,7 +200,7 @@ export function HostScreen({
           <fieldset className="source-picker" disabled={busy}>
             <legend>Video source</legend>
             <div className="source-options">
-              {sources.map(({ id, label }) => (
+              {roomSources.map(({ id, label }) => (
                 <label className="source-option" key={id}>
                   <input
                     type="radio" name="source" value={id}

@@ -1,4 +1,10 @@
 export type SourceKind = 'magnet' | 'torrent' | 'video'
+export const roomSources = [
+  { id: 'video', label: 'Local video' },
+  { id: 'magnet', label: 'Magnet link' },
+  { id: 'torrent', label: 'Torrent file' },
+] as const
+
 export type LocalVideo = { sha256: string; duration: number }
 export type VideoSource = { kind: 'video'; name: string; local_video: LocalVideo }
 

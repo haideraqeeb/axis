@@ -1,6 +1,14 @@
 # Watch Party
 
-A two-person watch party that runs locally on each laptop. The **Network Setup** screen connects through a bundled Tailscale helper. Each room has a host and one guest. See [ROADMAP.md](ROADMAP.md) for playback and streaming milestones.
+Watch Party is a private, two-person cinema that runs locally on both laptops. Bring an MP4, magnet link, or .torrent file and invite one guest. Both viewers can play, pause, seek, and switch shared subtitles in sync.
+
+## Start watching
+
+1. Launch Watch Party on both laptops and complete [network setup](#connect-both-laptops).
+2. On **Home**, select **Host a room** or choose a source card to open the host form with that source selected. A local MP4 can stream to your guest, or each viewer can play a matching copy.
+3. Send your guest the room invite. They can open it with Watch Party running or paste it into **Join a room**. Both viewers select **Open player** to watch.
+
+An active hosted room appears under **Back to your room** on Home. Open the player or manage the invite from there. Guests can resume the last player they opened in the same browser tab.
 
 ## Run the packaged app
 
@@ -63,9 +71,9 @@ For frontend development with hot reload, leave Flask on port 5000 and run `npm 
 
 ## Connect both laptops
 
-1. On the host laptop, select **Network Setup → Connect with Tailscale**. Complete sign-in in the browser that opens. If needed, select **Open Tailscale sign-in** in the app.
+1. On the host laptop, select **Network setup → Connect with Tailscale**. Complete sign-in in the browser that opens. If needed, select **Open Tailscale sign-in** in the app.
 2. The host invites their partner as a member from the [Tailscale Users page](https://login.tailscale.com/admin/users). The partner accepts the invitation in their browser.
-3. On the second laptop, launch Watch Party and connect from **Network Setup**. Sign in with the invited account and choose the host’s tailnet if prompted. If the tailnet requires device approval, the owner approves the device from the [Machines page](https://login.tailscale.com/admin/machines).
+3. On the second laptop, launch Watch Party and connect from **Network setup**. Sign in with the invited account and choose the host’s tailnet if prompted. If the tailnet requires device approval, the owner approves the device from the [Machines page](https://login.tailscale.com/admin/machines).
 4. Confirm **Connected** and the same tailnet name on both laptops. Restart Watch Party to check that the connection is restored using the saved identity.
 
 The helper keeps its identity in `~/Library/Application Support/Watch Party/tailscale` on macOS and `%LOCALAPPDATA%\Watch Party\tailscale` on Windows. The two users can use [Tailscale Personal](https://tailscale.com/pricing) for the shared tailnet.
@@ -107,3 +115,12 @@ In the player, the host selects **Add subtitles** and chooses an SRT or WebVTT f
 Each laptop downloads from BitTorrent peers and plays verified bytes from its own temporary cache. Tailscale carries the torrent metadata and playback commands. Use an MP4 that both browsers support, such as H.264 with AAC audio. The player shows when it is waiting for peers or buffering after a seek. A refresh in the same tab reuses the guest seat and local download while the app is running.
 
 To test torrent playback from source, run `python -m unittest discover -s tests -v` from the project's Python environment. The integration tests seed their own data over localhost.
+
+## Photography credits
+
+The app bundles a 3840-pixel-wide theater photo and smaller copies of the source-card photos so Home can load its artwork locally.
+
+- Theater, CC0. [Felix Mooneeram](https://commons.wikimedia.org/wiki/File:Disused_Cinema_(Unsplash).jpg)
+- Camera, Unsplash License. [RetroSupply](https://unsplash.com/photos/close-up-photography-of-an-old-film-camera-LUDk8uFb7gE)
+- Night road, Unsplash License. [Tudor Croitoru](https://unsplash.com/photos/streetlights-illuminate-a-foggy-wet-road-at-night-R9wiKs0USP8)
+- Mountains, Unsplash License. [Marek Piwnicki](https://unsplash.com/photos/a-view-of-a-mountain-range-at-night-with-stars-in-the-sky-o6AzV6ZstPo)

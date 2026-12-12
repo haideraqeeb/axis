@@ -1,16 +1,19 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { HomeScreen } from './HomeScreen'
 import type { RoomFile } from './localVideo'
 import { rememberPlayer, restoredPlayer, type PlayerTarget } from './playback'
 import { PlayerScreen } from './PlayerScreen'
 import { HostScreen, JoinScreen } from './RoomScreens'
+import { roomSources } from './rooms'
 import { NetworkScreen } from './screens'
 import { quitLocalApp, readLocalStatus, startNetworkSetup, type LocalStatus } from './status'
 
 const screens = [
+  { id: 'home', label: 'Home' },
   { id: 'host', label: 'Host a room' },
   { id: 'join', label: 'Join a room' },
-  { id: 'network', label: 'Network setup' },
   { id: 'player', label: 'Player' },
+  { id: 'network', label: 'Network setup' },
 ] as const
 
 function subscribeToHash(listener: () => void) {
@@ -25,7 +28,8 @@ function currentHash() {
 export function App() {
   const hash = useSyncExternalStore(subscribeToHash, currentHash)
   const incoming = new URLSearchParams(hash).get('join') ?? ''
-  const screen = incoming ? 'join' : screens.find(({ id }) => id === hash)?.id ?? 'host'
+  const hostSource = roomSources.find(({ id }) => hash === `host/${id}`)?.id
+  const screen = incoming ? 'join' : hostSource ? 'host' : screens.find(({ id }) => id === hash)?.id ?? 'home'
   const [status, setStatus] = useState<LocalStatus>({ kind: 'checking' })
   const [statusCheck, setStatusCheck] = useState(0)
   const [starting, setStarting] = useState(false)
@@ -34,6 +38,10 @@ export function App() {
   const [roomFile, setRoomFile] = useState<RoomFile | null>(null)
   const onNetworkScreen = screen === 'network'
   const connected = status.kind === 'ready' && status.network.state === 'connected'
+
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [hash])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -102,23 +110,42 @@ export function App() {
     }
   }
 
-  const localLabel = {
-    checking: 'Checking local app',
-    ready: 'Local app ready',
+  const networkState = status.kind === 'ready' ? status.network.state : status.kind
+  const networkLabel = {
+    checking: 'Checking network',
     unavailable: 'Local app unreachable',
-  }[status.kind]
+    connected: 'Connected',
+    disconnected: 'Disconnected',
+    connecting: 'Connecting…',
+    waiting_for_sign_in: 'Sign-in needed',
+    waiting_for_approval: 'Approval pending',
+    error: 'Connection failed',
+  }[networkState]
 
   return (
     <div className="app">
       <header className="masthead">
-        <a className="brand" href="#host">
+        <a className="brand" href="#home">
           <span className="brand-mark" aria-hidden="true" />
           Watch Party
         </a>
+        {quitState !== 'quit' && (
+          <nav className="screen-nav" aria-label="Watch Party">
+            {screens.map(({ id, label }) => (
+              <a key={id} href={`#${id === 'host' && hostSource ? hash : id}`} aria-current={screen === id ? 'page' : undefined}>
+                {label}
+              </a>
+            ))}
+          </nav>
+        )}
         <div className="app-controls">
-          <span className="status" role="status" data-state={status.kind}>
-            {quitState === 'quit' ? 'Watch Party has quit' : quitState === 'error' ? 'Could not quit Watch Party' : localLabel}
-          </span>
+          {quitState === 'quit' || quitState === 'error' ? (
+            <span className="status" role="status" data-state={quitState}>
+              {quitState === 'quit' ? 'Watch Party has quit' : 'Could not quit Watch Party'}
+            </span>
+          ) : (
+            <span className="status" role="status" data-state={networkState}>{networkLabel}</span>
+          )}
           {status.kind === 'ready' && status.canQuit && quitState !== 'quit' && (
             <button className="secondary" type="button" onClick={quit} disabled={quitState === 'quitting'}>
               {quitState === 'quitting' ? 'Quitting…' : 'Quit app'}
@@ -127,17 +154,11 @@ export function App() {
         </div>
       </header>
 
-      {quitState !== 'quit' && <main className="workspace">
-        <nav className="screen-nav" aria-label="Watch Party">
-          {screens.map(({ id, label }) => (
-            <a key={id} href={`#${id}`} aria-current={screen === id ? 'page' : undefined}>
-              {label}
-            </a>
-          ))}
-        </nav>
-
+      {quitState !== 'quit' && <main className={screen === 'home' ? 'home' : 'workspace'}>
+        {screen === 'home' && <HomeScreen player={player} onOpenPlayer={openPlayer} />}
         {screen === 'host' && (
-          <HostScreen connected={connected} onOpenPlayer={openPlayer} onFile={setRoomFile} onRoomEnded={closeRoom} />
+          <HostScreen key={hostSource ?? 'host'} initialSource={hostSource} connected={connected}
+            onOpenPlayer={openPlayer} onFile={setRoomFile} onRoomEnded={closeRoom} />
         )}
         {screen === 'join' && (
           <JoinScreen key={incoming} connected={connected} incoming={incoming} onOpenPlayer={openPlayer} />
