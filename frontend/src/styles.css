@@ -18,6 +18,10 @@
   box-sizing: border-box;
 }
 
+:is(.field, .panel)[hidden] {
+  display: none;
+}
+
 body {
   min-width: 280px;
   margin: 0;
@@ -471,6 +475,56 @@ h2 + p {
   background: var(--surface);
 }
 
+.panel + .panel {
+  margin-top: 1rem;
+}
+
+.setup-step,
+.invite-guest {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.setup-step {
+  overflow-wrap: anywhere;
+}
+
+.setup-step .button {
+  justify-self: start;
+}
+
+.setup-details {
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--field);
+}
+
+.setup-details summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.setup-details .setup-step {
+  margin-top: 0.85rem;
+}
+
+.setup-details ol {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding-inline-start: 1.4rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.invite-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+}
+
 .source-picker {
   min-width: 0;
   margin: 0;
@@ -562,7 +616,7 @@ h2 + p {
   font-size: 0.89rem;
 }
 
-.panel a:not(.sign-in-link),
+.panel a:not(.sign-in-link, .button),
 .network-help a,
 .back-link {
   color: var(--accent);
@@ -588,6 +642,10 @@ h2 + p {
 
 .network-help {
   margin-top: 1.6rem;
+}
+
+.network-help .resume-actions {
+  margin-top: 0.75rem;
 }
 
 .network-help p + p {

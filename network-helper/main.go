@@ -1,12 +1,12 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -18,7 +18,7 @@ import (
 	"tailscale.com/tsnet"
 )
 
-const version = "0.5.0"
+const version = "0.6.0"
 
 type networkStatus struct {
 	State         string `json:"state"`
@@ -27,6 +27,7 @@ type networkStatus struct {
 	Message       string `json:"message,omitempty"`
 	RoomIP        string `json:"room_ip,omitempty"`
 	RoomProxyPort int    `json:"room_proxy_port,omitempty"`
+	CanSwitch     bool   `json:"can_switch_network,omitempty"`
 }
 
 func main() {
@@ -46,18 +47,27 @@ func main() {
 	// Closing the parent process's pipe also shuts down the embedded node.
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
+	switchNetwork := make(chan struct{}, 1)
 	go func() {
-		_, _ = io.Copy(io.Discard, os.Stdin)
-		cancel()
+		defer cancel()
+		scanner := bufio.NewScanner(os.Stdin)
+		for scanner.Scan() {
+			if scanner.Text() == "switch-network" {
+				select {
+				case switchNetwork <- struct{}{}:
+				default:
+				}
+			}
+		}
 	}()
 
 	output := json.NewEncoder(os.Stdout)
-	if err := run(ctx, *stateDir, output); err != nil && ctx.Err() == nil {
+	if err := run(ctx, *stateDir, output, switchNetwork); err != nil && ctx.Err() == nil {
 		_ = output.Encode(networkStatus{State: "error", Message: err.Error()})
 	}
 }
 
-func run(ctx context.Context, stateDir string, output *json.Encoder) error {
+func run(ctx context.Context, stateDir string, output *json.Encoder, switchNetwork <-chan struct{}) error {
 	if err := os.MkdirAll(stateDir, 0700); err != nil {
 		return errors.New("Watch Party could not create its Tailscale setup folder.")
 	}
@@ -123,6 +133,7 @@ func run(ctx context.Context, stateDir string, output *json.Encoder) error {
 		if current.State == "connected" {
 			current.RoomIP = status.TailscaleIPs[0].String()
 			current.RoomProxyPort = bridgePort
+			current.CanSwitch = true
 		}
 		if current != previous {
 			connectingSince = time.Now()
@@ -137,6 +148,21 @@ func run(ctx context.Context, stateDir string, output *json.Encoder) error {
 		select {
 		case <-ctx.Done():
 		case <-ticker.C:
+		case <-switchNetwork:
+			if current.State != "connected" {
+				continue
+			}
+			switchCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			err := client.SwitchToEmptyProfile(switchCtx)
+			if err == nil {
+				err = client.StartLoginInteractive(switchCtx)
+			}
+			cancel()
+			if err != nil {
+				return errors.New("Could not start a new Tailscale sign-in. Try again.")
+			}
+			requestedLogin = true
+			previous = networkStatus{}
 		}
 	}
 	return nil

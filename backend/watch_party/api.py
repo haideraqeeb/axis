@@ -1,5 +1,7 @@
 from flask import Blueprint, Response, abort, current_app, jsonify, request
 
+from .rooms.state import RoomError
+
 api = Blueprint("api", __name__, url_prefix="/api")
 
 
@@ -38,4 +40,17 @@ def connect_network() -> Response:
     if not request.is_json or (origin is not None and origin != request.host_url.rstrip("/")):
         abort(403)
     current_app.extensions["watch_party_network"].start(open_sign_in=True)
+    return network()
+
+
+@api.post("/network/switch")
+def switch_network():
+    if not request.is_json or request.headers.get("Origin") != request.host_url.rstrip("/"):
+        abort(403)
+    if current_app.extensions["watch_party_rooms"].active(None):
+        return jsonify(error="End your hosted room before switching networks."), 409
+    try:
+        current_app.extensions["watch_party_network"].switch_network()
+    except RoomError as error:
+        return jsonify(error=str(error)), error.status
     return network()

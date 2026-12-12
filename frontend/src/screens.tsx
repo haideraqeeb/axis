@@ -1,85 +1,107 @@
-import type { LocalStatus } from './status'
+import { canConnect, isConnected, type ConnectionSetup } from './status'
 
-export function NetworkScreen({
-  status,
-  starting,
-  onConnect,
-  onCheckStatus,
-}: {
-  status: LocalStatus
-  starting: boolean
-  onConnect: () => void
-  onCheckStatus: () => void
+const machinesPage = 'https://console.tailscale.com/admin/machines'
+
+export function ConnectionFeedback({ connection, role }: {
+  connection: ConnectionSetup
+  role: 'host' | 'guest' | 'settings'
 }) {
-  const network = status.kind === 'ready' ? status.network : undefined
-  const networkLabel = network
-    ? {
-        disconnected: 'Disconnected',
-        connecting: 'Connecting…',
-        waiting_for_sign_in: 'Waiting for sign-in',
-        waiting_for_approval: 'Waiting for device approval',
-        connected: 'Connected',
-        error: 'Connection failed',
-      }[network.state]
-    : status.kind === 'checking' ? 'Checking…' : 'Status unavailable'
-  const canStart = network?.setup_available && (
-    network.state === 'disconnected' || network.state === 'error'
-  )
+  const { status, starting, error } = connection
+  if (starting) return <p role="status">Starting your private connection…</p>
+  if (status.kind === 'checking') return <p role="status">Checking the connection…</p>
+  if (status.kind === 'unavailable') {
+    return <p role="alert">Open Watch Party on this computer and leave it running. This page will reconnect automatically.</p>
+  }
 
+  const { network } = status
+  if (!network.setup_available) {
+    return <p role="alert">Open the packaged Watch Party app. It includes everything you need to connect.</p>
+  }
+
+  switch (network.state) {
+    case 'waiting_for_sign_in':
+      return (
+        <div className="setup-step">
+          <p role="status">Finish signing in on the Tailscale page, then come back here.</p>
+          <a className="button" href={network.auth_url} target="_blank" rel="noreferrer">Open Tailscale sign-in</a>
+        </div>
+      )
+    case 'waiting_for_approval':
+      return (
+        <div className="setup-step">
+          <p role="status">This computer needs approval before it can connect.</p>
+          {role === 'guest' ? (
+            <p>Ask your host to approve your Watch Party device in Tailscale. You can leave this page open.</p>
+          ) : (
+            <a className="button" href={machinesPage} target="_blank" rel="noreferrer">Open device approvals</a>
+          )}
+        </div>
+      )
+    case 'connecting':
+      return <p role="status">Connecting… This page will update when you’re ready.</p>
+    case 'error':
+      return <p role="alert">{error || network.message || 'The connection failed. Try again.'}</p>
+    default:
+      return error ? <p role="alert">{error}</p> : null
+  }
+}
+
+export function ConnectionPanel({ connection, role }: {
+  connection: ConnectionSetup
+  role: 'host' | 'settings'
+}) {
+  const connected = isConnected(connection.status)
+  const network = connection.status.kind === 'ready' ? connection.status.network : undefined
+  return (
+    <div className="panel">
+      {connected ? (
+        <>
+          <div className="setup-step">
+            <span className="status" role="status" data-state="connected">Connected</span>
+            {network?.tailnet && <p>Private network <strong>{network.tailnet}</strong></p>}
+          </div>
+          <ConnectionFeedback connection={connection} role={role} />
+          {network?.can_switch_network && (
+            <div className="panel-actions">
+              <button className="secondary" type="button" disabled={connection.starting} onClick={connection.switchNetwork}>
+                Switch private network
+              </button>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <div>
+            <h2>Connect this computer</h2>
+            <p>Watch Party uses Tailscale to connect you privately. Sign in once on this computer.</p>
+          </div>
+          <ConnectionFeedback connection={connection} role={role} />
+          {canConnect(connection) && (
+            <div className="panel-actions">
+              <button type="button" onClick={connection.connect}>{network?.state === 'error' || connection.error ? 'Try again' : 'Start setup'}</button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+export function NetworkScreen({ connection }: { connection: ConnectionSetup }) {
   return (
     <section className="screen" aria-labelledby="network-title">
       <header className="screen-header">
         <h1 id="network-title">Network setup</h1>
-        <p>Connect both laptops privately with Tailscale.</p>
+        <p>Check the private connection for this computer.</p>
       </header>
-      <div className="panel">
-        <div className="network-line">
-          <div>
-            <h2>Tailscale</h2>
-            <p>Private connection</p>
-          </div>
-          <span className="status" role="status" data-state={network?.state ?? status.kind}>
-            {networkLabel}
-          </span>
-        </div>
-        {network?.tailnet && <p>Tailnet <strong>{network.tailnet}</strong></p>}
-        {network?.setup_available === false && (
-          <p>Build the bundled Watch Party helper using the README, then check status.</p>
-        )}
-        {network?.message && <p role="alert">{network.message}</p>}
-        {network?.state === 'waiting_for_sign_in' && (
-          <p>Finish signing in on Tailscale’s website, then return here.</p>
-        )}
-        {network?.state === 'waiting_for_approval' && (
-          <p>The tailnet owner can approve this device in the Tailscale admin console.</p>
-        )}
-        <div className="panel-actions">
-          {canStart && (
-            <button type="button" disabled={starting} onClick={onConnect}>
-              {network.state === 'error' ? 'Try again' : 'Connect with Tailscale'}
-            </button>
-          )}
-          {network?.auth_url && (
-            <a className="sign-in-link" href={network.auth_url} target="_blank" rel="noreferrer">
-              Open Tailscale sign-in
-            </a>
-          )}
-          <button
-            type="button"
-            className="secondary"
-            disabled={starting || status.kind === 'checking'}
-            onClick={onCheckStatus}
-          >
-            Check status
-          </button>
-        </div>
-      </div>
+      <ConnectionPanel connection={connection} role="settings" />
       <div className="network-help">
-        <h2>Connect to the same tailnet</h2>
-        <p>If you’re hosting, sign in and invite your partner as a member from <a href="https://login.tailscale.com/admin/users" target="_blank" rel="noreferrer">Tailscale Users</a>.</p>
-        <p>If you’re joining, accept that invitation before connecting here. Use your own account and choose the host’s tailnet when Tailscale asks.</p>
+        <h2>Ready to watch?</h2>
+        <div className="resume-actions">
+          <a className="button secondary" href="#host">Host a room</a>
+          <a className="button secondary" href="#join">Join a room</a>
+        </div>
       </div>
     </section>
   )
 }
-

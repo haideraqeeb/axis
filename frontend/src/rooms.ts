@@ -97,16 +97,6 @@ export function joinRoom(reservation: Reservation, signal: AbortSignal) {
   return roomRequest<{ room: Room }>('join', signal, 'POST', reservation).then(({ room }) => room)
 }
 
-export function inviteCode(input: string) {
-  const value = input.trim()
-  if (value.startsWith('wp1.')) return value
-  try {
-    return new URLSearchParams(new URL(value).hash.slice(1)).get('join') ?? ''
-  } catch {
-    return ''
-  }
-}
-
 const inviteKey = 'watch-party.invite.v1'
 const reservationKey = 'watch-party.guest.v1.'
 

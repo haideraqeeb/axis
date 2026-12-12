@@ -1,27 +1,24 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { InviteGuest } from './InviteGuest'
 import { prepareLocalVideo, readDuration, type RoomFile } from './localVideo'
 import type { PlayerTarget } from './playback'
+import { ConnectionPanel } from './screens'
+import { isConnected, type ConnectionSetup } from './status'
 import { TorrentDraft } from './TorrentDraft'
 import { discardTorrent, prepareTorrent, type TorrentStatus } from './torrents'
 import {
-  createRoom, createSharedRoom, currentRoom, endRoom, inviteCode, joinRoom, rememberInvite, rememberedInvite,
-  reserveSeat, roomSources, savedReservation,
-  type HostedRoom, type Reservation, type Room, type SourceKind,
+  createRoom, createSharedRoom, currentRoom, endRoom, roomSources, type HostedRoom, type SourceKind,
 } from './rooms'
-
-function networkPrompt(connected: boolean) {
-  return connected ? null : <p>Connect both apps in <a href="#network">Network setup</a>.</p>
-}
 
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'The room request failed. Try again.'
 }
 
 export function HostScreen({
-  initialSource, connected, onOpenPlayer, onFile, onRoomEnded,
+  initialSource, connection, onOpenPlayer, onFile, onRoomEnded,
 }: {
   initialSource?: SourceKind
-  connected: boolean
+  connection: ConnectionSetup
   onOpenPlayer: (target: PlayerTarget) => void
   onFile: (file: RoomFile) => void
   onRoomEnded: (roomId: string) => void
@@ -29,13 +26,14 @@ export function HostScreen({
   const [source, setSource] = useState<SourceKind>(initialSource ?? 'video')
   const [room, setRoom] = useState<HostedRoom | null>()
   const [busy, setBusy] = useState(false)
-  const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [statusFailed, setStatusFailed] = useState(false)
   const [checkingFile, setCheckingFile] = useState<number | null>(null)
   const [copyingFile, setCopyingFile] = useState<number | null>(null)
   const [draft, setDraft] = useState<TorrentStatus | null>(null)
   const videoCheck = useRef<AbortController | null>(null)
+  const connected = isConnected(connection.status)
+  const network = connection.status.kind === 'ready' ? connection.status.network.tailnet : undefined
 
   useEffect(() => () => videoCheck.current?.abort(), [])
 
@@ -69,7 +67,6 @@ export function HostScreen({
     const file = form.get('file')
     const name = file instanceof File ? file.name : ''
     setError('')
-    setNotice('')
     setBusy(true)
     const controller = new AbortController()
     videoCheck.current = controller
@@ -121,7 +118,6 @@ export function HostScreen({
   async function closeRoom(id: string) {
     setBusy(true)
     setError('')
-    setNotice('')
     try {
       setRoom(await endRoom(id))
       onRoomEnded(id)
@@ -132,40 +128,23 @@ export function HostScreen({
     }
   }
 
-  const inviteLink = room?.invite ? `http://127.0.0.1:5000/#join=${encodeURIComponent(room.invite)}` : ''
-
-  async function copyInvite() {
-    try {
-      await navigator.clipboard.writeText(inviteLink)
-      setNotice('Invite copied.')
-    } catch {
-      setNotice('Select the invite link and copy it manually.')
-    }
-  }
-
   return (
     <section className="screen" aria-labelledby="host-title">
       <header className="screen-header">
         <h1 id="host-title">Host a room</h1>
         <p>Choose what to watch, then invite one person.</p>
       </header>
+      {!connected && <ConnectionPanel connection={connection} role="host" />}
       {room ? (
         <div className="panel">
           <div className="network-line">
             <h2 className="room-title">{room.source.title}</h2>
             <span className="status" data-state={room.guest_joined ? 'ready' : 'checking'} role="status">
-              {room.guest_joined ? 'Guest seat reserved' : 'Waiting for a guest'}
+              {room.guest_joined ? 'Guest joined' : 'Waiting for your guest'}
             </span>
           </div>
-          {inviteLink ? (
-            <div className="field">
-              <label htmlFor="share-invite">Invite link</label>
-              <input id="share-invite" readOnly value={inviteLink} onFocus={(event) => event.currentTarget.select()} />
-              <p>Share this with your guest. They can open it with Watch Party running or paste it into Join a room.</p>
-            </div>
-          ) : networkPrompt(false)}
+          {room.invite && <InviteGuest key={room.id} code={room.invite} network={network} joined={room.guest_joined} />}
           <div className="panel-actions">
-            <button type="button" disabled={!inviteLink} onClick={() => void copyInvite()}>Copy invite</button>
             {(room.source.local_video || room.torrent_session) && (
               <button type="button" className="secondary" disabled={busy} onClick={() => onOpenPlayer({ role: 'host', roomId: room.id })}>
                 Open player
@@ -174,7 +153,6 @@ export function HostScreen({
             <button type="button" className="secondary" disabled={busy} onClick={() => void closeRoom(room.id)}>
               {busy ? 'Ending room…' : 'End room'}
             </button>
-            {notice && <p role="status">{notice}</p>}
           </div>
           {error && <p role="alert">{error}</p>}
           {statusFailed && <p role="status">Room status is temporarily unavailable.</p>}
@@ -196,7 +174,7 @@ export function HostScreen({
           {error && <p role="alert">{error}</p>}
         </>
       ) : (
-        <form className="panel" onSubmit={host}>
+        <form className="panel" onSubmit={host} hidden={!connected && !busy}>
           <fieldset className="source-picker" disabled={busy}>
             <legend>Video source</legend>
             <div className="source-options">
@@ -247,103 +225,8 @@ export function HostScreen({
             {copyingFile !== null && (
               <button type="button" className="secondary" onClick={() => videoCheck.current?.abort()}>Cancel copy</button>
             )}
-            {networkPrompt(connected)}
           </div>
           {(error || statusFailed) && <p role="alert">{error || 'The local app could not load room status.'}</p>}
-        </form>
-      )}
-    </section>
-  )
-}
-
-type JoinResult = { attempt: Reservation; room?: Room; error?: string }
-
-export function JoinScreen({
-  connected, incoming, onOpenPlayer,
-}: {
-  connected: boolean
-  incoming: string
-  onOpenPlayer: (target: PlayerTarget) => void
-}) {
-  const [input, setInput] = useState(() => incoming || rememberedInvite())
-  const [attempt, setAttempt] = useState(() => savedReservation(input))
-  const [result, setResult] = useState<JoinResult>()
-  const [error, setError] = useState('')
-  const current = result?.attempt === attempt ? result : undefined
-  const joining = connected && attempt !== null && current === undefined
-
-  useEffect(() => {
-    if (incoming) rememberInvite(incoming)
-  }, [incoming])
-
-  useEffect(() => {
-    if (!attempt || !connected) return
-    const controller = new AbortController()
-    async function claim(reservation: Reservation) {
-      try {
-        const room = await joinRoom(reservation, controller.signal)
-        if (!controller.signal.aborted) setResult({ attempt: reservation, room })
-      } catch (cause) {
-        if (!controller.signal.aborted) setResult({ attempt: reservation, error: errorMessage(cause) })
-      }
-    }
-    void claim(attempt)
-    return () => controller.abort()
-  }, [attempt, connected])
-
-  function join(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const invite = inviteCode(input)
-    if (!invite || invite.length > 128) {
-      setError('Enter a Watch Party invite link or code.')
-      return
-    }
-    setError('')
-    try {
-      setAttempt(reserveSeat(invite))
-    } catch {
-      setError('Allow session storage for Watch Party so your seat can survive a refresh.')
-    }
-  }
-
-  return (
-    <section className="screen" aria-labelledby="join-title">
-      <header className="screen-header">
-        <h1 id="join-title">Join a room</h1>
-        <p>Use the invite from the person hosting the watch party.</p>
-      </header>
-      {current?.room ? (
-        <div className="panel">
-          <div className="network-line">
-            <h2 className="room-title">{current.room.source.title}</h2>
-            <span className="status" data-state="ready" role="status">You’re in the room</span>
-          </div>
-          <p>Your seat is saved in this tab if you refresh.</p>
-          {networkPrompt(connected)}
-          {(current.room.source.local_video || current.room.torrent_session) && (
-            <div className="panel-actions">
-              <button type="button" onClick={() => {
-                if (current.room) onOpenPlayer({ role: 'guest', roomId: current.room.id, reservation: current.attempt })
-              }}>
-                Open player
-              </button>
-            </div>
-          )}
-        </div>
-      ) : (
-        <form className="panel" onSubmit={join}>
-          <div className="field">
-            <label htmlFor="room-invite">Room invite</label>
-            <input
-              id="room-invite" required spellCheck={false} autoComplete="off"
-              placeholder="Paste your invite" value={input} onChange={(event) => setInput(event.target.value)}
-            />
-          </div>
-          <div className="panel-actions">
-            <button type="submit" disabled={!connected || joining}>{joining ? 'Joining…' : 'Join room'}</button>
-            {networkPrompt(connected)}
-          </div>
-          {(error || current?.error) && <p role="alert">{error || current?.error}</p>}
         </form>
       )}
     </section>

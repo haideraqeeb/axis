@@ -1,12 +1,13 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { HomeScreen } from './HomeScreen'
 import type { RoomFile } from './localVideo'
 import { rememberPlayer, restoredPlayer, type PlayerTarget } from './playback'
 import { PlayerScreen } from './PlayerScreen'
-import { HostScreen, JoinScreen } from './RoomScreens'
+import { JoinScreen } from './JoinScreen'
+import { HostScreen } from './RoomScreens'
 import { roomSources } from './rooms'
 import { NetworkScreen } from './screens'
-import { quitLocalApp, readLocalStatus, startNetworkSetup, type LocalStatus } from './status'
+import { quitLocalApp, readLocalStatus, startNetworkSetup, type ConnectionSetup, type LocalStatus } from './status'
 
 const screens = [
   { id: 'home', label: 'Home' },
@@ -27,17 +28,16 @@ function currentHash() {
 
 export function App() {
   const hash = useSyncExternalStore(subscribeToHash, currentHash)
-  const incoming = new URLSearchParams(hash).get('join') ?? ''
+  const incoming = new URLSearchParams(hash).get('join') ? '#' + hash : ''
   const hostSource = roomSources.find(({ id }) => hash === `host/${id}`)?.id
   const screen = incoming ? 'join' : hostSource ? 'host' : screens.find(({ id }) => id === hash)?.id ?? 'home'
   const [status, setStatus] = useState<LocalStatus>({ kind: 'checking' })
   const [statusCheck, setStatusCheck] = useState(0)
   const [starting, setStarting] = useState(false)
+  const [connectError, setConnectError] = useState('')
   const [quitState, setQuitState] = useState<'running' | 'quitting' | 'quit' | 'error'>('running')
   const [player, setPlayer] = useState(restoredPlayer)
   const [roomFile, setRoomFile] = useState<RoomFile | null>(null)
-  const onNetworkScreen = screen === 'network'
-  const connected = status.kind === 'ready' && status.network.state === 'connected'
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -54,12 +54,9 @@ export function App() {
       if (controller.signal.aborted) return
       setStatus(next)
 
-      if (next.kind === 'ready') {
-        const { state } = next.network
-        if (state !== 'disconnected' && state !== 'error') {
-          timer = setTimeout(refreshStatus, state === 'connected' ? 5000 : 1000)
-        }
-      }
+      const state = next.kind === 'ready' ? next.network.state : next.kind
+      const waiting = state === 'connecting' || state === 'waiting_for_sign_in' || state === 'waiting_for_approval'
+      timer = setTimeout(refreshStatus, waiting ? 1000 : 3500)
     }
 
     void refreshStatus()
@@ -67,23 +64,26 @@ export function App() {
       controller.abort()
       clearTimeout(timer)
     }
-  }, [statusCheck, onNetworkScreen])
+  }, [statusCheck])
 
-  function checkStatus() {
-    setStatus({ kind: 'checking' })
-    setStatusCheck((check) => check + 1)
-  }
-
-  async function connect() {
+  async function connect(action: 'connect' | 'switch') {
     setStarting(true)
+    setConnectError('')
     try {
-      await startNetworkSetup()
-      checkStatus()
-    } catch {
-      setStatus({ kind: 'unavailable' })
+      const network = await startNetworkSetup(action)
+      setStatus((current) => current.kind === 'ready' ? { ...current, network } : current)
+    } catch (cause) {
+      setConnectError(cause instanceof Error ? cause.message : 'Could not start setup. Try again.')
     } finally {
+      setStatusCheck((check) => check + 1)
       setStarting(false)
     }
+  }
+
+  const connection: ConnectionSetup = {
+    status, starting, error: connectError,
+    connect: () => void connect('connect'),
+    switchNetwork: () => void connect('switch'),
   }
 
   async function quit() {
@@ -96,11 +96,11 @@ export function App() {
     }
   }
 
-  function openPlayer(target: PlayerTarget) {
+  const openPlayer = useCallback((target: PlayerTarget) => {
     rememberPlayer(target)
     setPlayer(target)
     window.location.hash = 'player'
-  }
+  }, [])
 
   function closeRoom(roomId: string) {
     setRoomFile((current) => current?.roomId === roomId ? null : current)
@@ -157,14 +157,15 @@ export function App() {
       {quitState !== 'quit' && <main className={screen === 'home' ? 'home' : 'workspace'}>
         {screen === 'home' && <HomeScreen player={player} onOpenPlayer={openPlayer} />}
         {screen === 'host' && (
-          <HostScreen key={hostSource ?? 'host'} initialSource={hostSource} connected={connected}
+          <HostScreen key={hostSource ?? 'host'} initialSource={hostSource} connection={connection}
             onOpenPlayer={openPlayer} onFile={setRoomFile} onRoomEnded={closeRoom} />
         )}
         {screen === 'join' && (
-          <JoinScreen key={incoming} connected={connected} incoming={incoming} onOpenPlayer={openPlayer} />
+          <JoinScreen key={incoming} connection={connection} incoming={incoming}
+            lastPlayer={player} onOpenPlayer={openPlayer} />
         )}
-        {onNetworkScreen && (
-          <NetworkScreen status={status} starting={starting} onConnect={connect} onCheckStatus={checkStatus} />
+        {screen === 'network' && (
+          <NetworkScreen connection={connection} />
         )}
         {screen === 'player' && (
           <PlayerScreen key={player ? `${player.role}:${player.roomId}` : 'empty'} target={player} roomFile={roomFile} onFile={setRoomFile} />

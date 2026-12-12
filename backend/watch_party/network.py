@@ -36,7 +36,8 @@ class NetworkSetup:
         self.bridge_token = secrets.token_urlsafe(32)
         self._lock = Lock()
         self._process: subprocess.Popen[str] | None = None
-        self._status: dict[str, str | int] = {"state": "disconnected"}
+        self._status: dict[str, str | int | bool] = {"state": "disconnected"}
+        self._open_sign_in = False
 
     def status(self) -> dict[str, str | int | bool]:
         with self._lock:
@@ -150,7 +151,22 @@ class NetworkSetup:
 
             self._process = process
             self._status = {"state": "connecting"}
-            Thread(target=self._read_status, args=(process, open_sign_in), daemon=True).start()
+            self._open_sign_in = open_sign_in
+            Thread(target=self._read_status, args=(process,), daemon=True).start()
+
+    def switch_network(self) -> None:
+        with self._lock:
+            process = self._process
+            if process is None or not self._status.get("can_switch_network"):
+                raise RoomError(409, "This connection cannot be switched right now.")
+            assert process.stdin is not None
+            try:
+                process.stdin.write("switch-network\n")
+                process.stdin.flush()
+            except (OSError, ValueError):
+                raise RoomError(503, "Could not start a new sign-in. Try again.") from None
+            self._open_sign_in = True
+            self._status = {"state": "connecting"}
 
     def close(self) -> None:
         with self._lock:
@@ -163,19 +179,22 @@ class NetworkSetup:
         if process is not None:
             _wait_for_exit(process)
 
-    def _read_status(self, process: subprocess.Popen[str], open_sign_in: bool) -> None:
+    def _read_status(self, process: subprocess.Popen[str]) -> None:
         assert process.stdout is not None
         assert process.stdin is not None
         try:
             with process.stdout as stream:
                 for line in stream:
                     status = _parse_status(line)
+                    auth_url = status.get("auth_url")
                     with self._lock:
                         if self._process is not process:
                             return
                         self._status = status
-                    if open_sign_in and (auth_url := status.get("auth_url")):
-                        open_sign_in = False
+                        open_sign_in = self._open_sign_in and isinstance(auth_url, str)
+                        if open_sign_in:
+                            self._open_sign_in = False
+                    if open_sign_in:
                         Thread(target=_open_sign_in_page, args=(auth_url,), daemon=True).start()
         except (OSError, ValueError):
             # An incompatible or interrupted helper is reported below.
@@ -195,7 +214,7 @@ class NetworkSetup:
                         }
 
 
-def _parse_status(line: str) -> dict[str, str | int]:
+def _parse_status(line: str) -> dict[str, str | int | bool]:
     event = json.loads(line)
     if not isinstance(event, dict):
         raise ValueError("Expected a Tailscale status object")
@@ -203,7 +222,7 @@ def _parse_status(line: str) -> dict[str, str | int]:
     if state not in ("connecting", "waiting_for_sign_in", "waiting_for_approval", "connected", "error"):
         raise ValueError("Unknown Tailscale state")
 
-    status: dict[str, str | int] = {"state": state}
+    status: dict[str, str | int | bool] = {"state": state}
     if state == "waiting_for_sign_in":
         auth_url = event.get("auth_url")
         if not isinstance(auth_url, str):
@@ -219,6 +238,8 @@ def _parse_status(line: str) -> dict[str, str | int]:
         address, port = event.get("room_ip"), event.get("room_proxy_port")
         if isinstance(address, str) and type(port) is int and 1 <= port <= 65535:
             status.update(room_ip=address, room_proxy_port=port)
+            if event.get("can_switch_network") is True:
+                status["can_switch_network"] = True
         else:
             status["message"] = "Rebuild the bundled Tailscale helper to use watch rooms."
     return status
