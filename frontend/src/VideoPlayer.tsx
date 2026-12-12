@@ -26,6 +26,7 @@ export function VideoPlayer({
   onStreamError?: (code: number) => void
 }) {
   const { sample, pending, connection, send, refresh } = playback
+  const player = useRef<HTMLDivElement>(null)
   const video = useRef<HTMLVideoElement>(null)
   const appliedRevision = useRef<number | undefined>(undefined)
   const blocked = useRef(false)
@@ -39,6 +40,29 @@ export function VideoPlayer({
   const [mediaReady, setMediaReady] = useState(false)
   const [mediaTime, setMediaTime] = useState(0)
   const [draft, setDraft] = useState<number | null>(null)
+  const [fullscreen, setFullscreen] = useState(false)
+  const [fullscreenError, setFullscreenError] = useState('')
+
+  useEffect(() => {
+    const element = player.current
+    function updateFullscreen() {
+      setFullscreen(document.fullscreenElement === element)
+    }
+    document.addEventListener('fullscreenchange', updateFullscreen)
+    return () => document.removeEventListener('fullscreenchange', updateFullscreen)
+  }, [])
+
+  async function toggleFullscreen() {
+    const element = player.current
+    if (!element) return
+    setFullscreenError('')
+    try {
+      if (document.fullscreenElement === element) await document.exitFullscreen()
+      else await element.requestFullscreen()
+    } catch {
+      setFullscreenError('This browser could not change fullscreen mode.')
+    }
+  }
 
   useEffect(() => {
     const element = video.current
@@ -133,7 +157,7 @@ export function VideoPlayer({
   const at = draft ?? Math.min(mediaTime, duration)
 
   return (
-    <>
+    <div className="video-player" ref={player}>
       <video
         className="room-video"
         ref={video}
@@ -168,6 +192,7 @@ export function VideoPlayer({
       </video>
       {mediaError && !onStreamError && <p role="alert">{mediaError}</p>}
       {subtitle && subtitleError === subtitle.src && <p role="alert">Could not load this subtitle track.</p>}
+      {fullscreenError && <p role="alert">{fullscreenError}</p>}
       {buffering && sample?.playing && !needsGesture && <p role="status">Buffering… The player will catch up.</p>}
       {needsGesture && sample?.playing && (
         <div className="panel-actions">
@@ -200,7 +225,12 @@ export function VideoPlayer({
           />
         </label>
         <button type="submit" className="secondary" disabled={!ready || draft === null}>Seek</button>
+        {document.fullscreenEnabled && (
+          <button type="button" className="secondary" onClick={() => void toggleFullscreen()}>
+            {fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+          </button>
+        )}
       </form>
-    </>
+    </div>
   )
 }

@@ -1,5 +1,6 @@
 import { useState, type ChangeEvent } from 'react'
 import type { PlayerTarget } from './playback'
+import { SubdlSearch } from './SubdlSearch'
 import type { usePlayback } from './usePlayback'
 
 export type ActiveSubtitle = { src: string; label: string }
@@ -9,8 +10,9 @@ export function roomMediaUrl(target: PlayerTarget, resource: string) {
   return '/api/rooms/' + route + '/' + encodeURIComponent(target.roomId) + '/' + resource
 }
 
-export function RoomSubtitles({ target, playback }: {
+export function RoomSubtitles({ target, title, playback }: {
   target: PlayerTarget
+  title: string
   playback: ReturnType<typeof usePlayback>
 }) {
   const [uploading, setUploading] = useState(false)
@@ -47,7 +49,7 @@ export function RoomSubtitles({ target, playback }: {
     <div className="subtitle-controls">
       {target.role === 'host' && (
         <div className="field">
-          <label htmlFor="subtitle-file">Add subtitles</label>
+          <label htmlFor="subtitle-file">Upload subtitles</label>
           <input id="subtitle-file" type="file" accept=".srt,.vtt" disabled={!connected || uploading}
             onChange={(event) => void upload(event)} />
         </div>
@@ -62,6 +64,10 @@ export function RoomSubtitles({ target, playback }: {
       </div>
       {uploading && <p role="status">Adding subtitles…</p>}
       {error && <p role="alert">{error}</p>}
+      {target.role === 'host' && (
+        <SubdlSearch roomId={target.roomId} title={title} connected={connected && !uploading}
+          onImported={playback.refresh} />
+      )}
     </div>
   )
 }

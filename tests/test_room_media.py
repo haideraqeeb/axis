@@ -1,7 +1,12 @@
 import io
+import json
 import unittest
 from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
+from zipfile import ZipFile
 
 from test_playback import LoopbackNetwork
 from watch_party.app import create_app
@@ -35,8 +40,10 @@ class MediaNetwork(LoopbackNetwork):
 
 class RoomMediaTests(unittest.TestCase):
     def setUp(self):
-        self.host = create_app(MediaNetwork())
-        self.guest = create_app(MediaNetwork(self.host))
+        profile = Path(self.enterContext(TemporaryDirectory()))
+        self.host_profile = profile / "host"
+        self.host = create_app(MediaNetwork(), settings_dir=self.host_profile)
+        self.guest = create_app(MediaNetwork(self.host), settings_dir=profile / "guest")
         self.store = self.host.extensions["watch_party_rooms"]
         self.addCleanup(self.store.close)
         self.host_client = self.host.test_client()
@@ -166,6 +173,91 @@ class RoomMediaTests(unittest.TestCase):
             self.assertEqual(self.add_subtitle("large.srt", b"x" * 129).status_code, 413)
         playback = self.host_client.get(self.host_url + "/playback").get_json()["playback"]
         self.assertEqual(playback["subtitles"]["tracks"], [])
+
+    def test_subdl_search_and_import_share_a_track_with_the_guest(self):
+        self.create_room()
+        self.assertEqual(self.join().status_code, 200)
+        self.assertEqual(self.host_client.put("/api/settings/subdl", json={"api_key": "fixture-key"}).status_code, 200)
+        archive = io.BytesIO()
+        with ZipFile(archive, "w") as subtitles:
+            subtitles.writestr("Film.English.srt", SRT)
+        provider_response = {
+            "status": True,
+            "results": [{"name": "Film", "year": 2023}],
+            "subtitles": [{
+                "url": "/subtitle/123-456.zip", "release_name": "Film.2023.BluRay", "language": "English",
+            }],
+        }
+        url = self.host_url + "/subtitles/subdl"
+        with patch("watch_party.subtitles.subdl._get", side_effect=[
+            json.dumps(provider_response).encode(), archive.getvalue(), archive.getvalue(),
+        ]) as get:
+            search = self.host_client.post(url + "/search", json={
+                "query": "Film 🎬.mp4", "language": "EN",
+            })
+            self.assertEqual(search.status_code, 200)
+            self.assertNotIn(b"fixture-key", search.get_data())
+            self.assertEqual(search.get_json()["movie"], "Film (2023)")
+            host, path, _ = get.call_args.args
+            self.assertEqual(host, "api.subdl.com")
+            params = parse_qs(urlsplit(path).query)
+            self.assertEqual(params["file_name"], ["Film 🎬.mp4"])
+            self.assertEqual(params["api_key"], ["fixture-key"])
+            item = search.get_json()["subtitles"][0]
+            added = self.host_client.post(url + "/import", json={"path": item["path"], "name": item["name"]})
+            self.assertEqual(added.status_code, 201)
+            retried = self.host_client.post(url + "/import", json={"path": item["path"], "name": item["name"]})
+            self.assertEqual(retried.status_code, 201)
+            self.assertEqual(retried.get_json(), added.get_json())
+            self.assertEqual(get.call_args.args[:2], ("dl.subdl.com", "/subtitle/123-456.zip"))
+
+        track_id = added.get_json()["subtitles"]["selected"]
+        playback = self.guest_client.post("/api/rooms/playback", json=self.seat).get_json()["playback"]
+        self.assertEqual(playback["subtitles"]["selected"], track_id)
+        self.assertEqual(playback["revision"], 0)
+        track = self.guest_client.get(self.guest_url + "/subtitles/" + track_id)
+        self.assertEqual(track.mimetype, "text/vtt")
+        self.assertIn(b"00:00:01.010 --> 00:00:03.020", track.get_data())
+
+    def test_subdl_rejects_invalid_downloads_without_altering_room_subtitles(self):
+        self.create_room()
+        url = self.host_url + "/subtitles/subdl/import"
+        with patch("watch_party.subtitles.subdl._get", return_value=b"Invalid SRT") as get:
+            outside_provider = self.host_client.post(url, json={"path": "https://example.com/subtitle/123.zip"})
+            self.assertEqual(outside_provider.status_code, 400)
+            get.assert_not_called()
+            invalid = self.host_client.post(url, json={"path": "/subtitle/123/file456", "name": "Film.srt"})
+            self.assertEqual(invalid.status_code, 502)
+        playback = self.host_client.get(self.host_url + "/playback").get_json()["playback"]
+        self.assertEqual(playback["subtitles"]["tracks"], [])
+
+    def test_subdl_settings_persist_locally_and_control_room_search(self):
+        self.create_room()
+        settings_url = "/api/settings/subdl"
+        search_url = self.host_url + "/subtitles/subdl/search"
+        query = {"query": "Film", "language": "EN"}
+        self.assertEqual(self.host_client.get(settings_url).get_json(), {"configured": False})
+        with patch("watch_party.subtitles.subdl._get") as provider:
+            self.assertEqual(self.host_client.post(search_url, json=query).status_code, 409)
+            provider.assert_not_called()
+        self.assertEqual(self.host_client.put(settings_url, json={"api_key": ""}).status_code, 400)
+        cross_origin = self.host_client.put(settings_url, json={"api_key": "fixture-key"},
+                                           headers={"Origin": "https://example.com"})
+        self.assertEqual(cross_origin.status_code, 403)
+        saved = self.host_client.put(settings_url, json={"api_key": " fixture-key "})
+        self.assertEqual(saved.get_json(), {"configured": True})
+        self.assertEqual(saved.headers["Cache-Control"], "no-store")
+        self.assertEqual(self.guest_client.get(settings_url).get_json(), {"configured": False})
+
+        restarted = create_app(MediaNetwork(), settings_dir=self.host_profile).test_client()
+        self.assertEqual(restarted.get(settings_url).get_json(), {"configured": True})
+        self.assertEqual(restarted.put(settings_url, json={"api_key": "replacement"}).get_json(), {"configured": True})
+        with patch("watch_party.subtitles.subdl._get", return_value=b'{"status": true, "subtitles": []}') as provider:
+            self.assertEqual(self.host_client.post(search_url, json=query).status_code, 200)
+            params = parse_qs(urlsplit(provider.call_args.args[1]).query)
+            self.assertEqual(params["api_key"], ["replacement"])
+        self.assertEqual(restarted.delete(settings_url, json={}).get_json(), {"configured": False})
+        self.assertEqual(self.host_client.get(settings_url).get_json(), {"configured": False})
 
 
 if __name__ == "__main__":

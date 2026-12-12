@@ -7,6 +7,7 @@ import { JoinScreen } from './JoinScreen'
 import { HostScreen } from './RoomScreens'
 import { roomSources } from './rooms'
 import { NetworkScreen } from './screens'
+import { SettingsScreen } from './SettingsScreen'
 import { quitLocalApp, readLocalStatus, startNetworkSetup, type ConnectionSetup, type LocalStatus } from './status'
 
 const screens = [
@@ -15,6 +16,7 @@ const screens = [
   { id: 'join', label: 'Join a room' },
   { id: 'player', label: 'Player' },
   { id: 'network', label: 'Network setup' },
+  { id: 'settings', label: 'Settings' },
 ] as const
 
 function subscribeToHash(listener: () => void) {
@@ -167,6 +169,7 @@ export function App() {
         {screen === 'network' && (
           <NetworkScreen connection={connection} />
         )}
+        {screen === 'settings' && <SettingsScreen />}
         {screen === 'player' && (
           <PlayerScreen key={player ? `${player.role}:${player.roomId}` : 'empty'} target={player} roomFile={roomFile} onFile={setRoomFile} />
         )}

@@ -1,8 +1,12 @@
 from flask import Blueprint, Response, abort, current_app, jsonify, request
 
+from .rooms.routes import json_body, room_error
 from .rooms.state import RoomError
+from .subtitles.subdl import SubdlError
 
 api = Blueprint("api", __name__, url_prefix="/api")
+api.register_error_handler(RoomError, room_error)
+api.register_error_handler(SubdlError, room_error)
 
 
 @api.get("/health")
@@ -23,6 +27,21 @@ def quit_app() -> Response:
     response = jsonify(status="quitting")
     response.call_on_close(shutdown)
     return response
+
+
+@api.route("/settings/subdl", methods=["GET", "PUT", "DELETE"])
+def subdl_settings():
+    credentials = current_app.extensions["watch_party_subdl"]
+    if request.method == "PUT":
+        credentials.save(json_body().get("api_key"))
+        configured = True
+    elif request.method == "DELETE":
+        json_body()
+        credentials.remove()
+        configured = False
+    else:
+        configured = credentials.read() is not None
+    return jsonify(configured=configured), 200, {"Cache-Control": "no-store"}
 
 
 @api.get("/network")

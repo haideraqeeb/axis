@@ -42,7 +42,7 @@ def main() -> None:
 
 def serve(port: int, state_dir: Path, *, open_browser: bool, packaged: bool) -> None:
     network = NetworkSetup(state_dir=state_dir, local_port=port)
-    app = create_app(network)
+    app = create_app(network, settings_dir=state_dir.parent)
     with ExitStack() as resources:
         resources.callback(network.close)
         resources.callback(app.extensions["watch_party_torrents"].close)

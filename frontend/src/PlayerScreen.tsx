@@ -137,7 +137,7 @@ function RoomPlayer({
           subtitle={subtitle}
         />
       )}
-      <RoomSubtitles target={target} playback={playback} />
+      <RoomSubtitles key={room.id} target={target} title={room.source.title} playback={playback} />
       {playback.message && <p role="alert">{playback.message}</p>}
     </div>
   )

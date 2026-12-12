@@ -1,3 +1,4 @@
+import re
 from http.client import HTTPException
 from urllib.parse import unquote
 
@@ -6,13 +7,15 @@ from werkzeug.exceptions import ClientDisconnected, RequestEntityTooLarge
 
 from ..media.ranges import byte_range
 from ..media.shared import CHUNK_SIZE, SharedVideo
+from ..subtitles import subdl
 from ..subtitles.tracks import MAX_SUBTITLE_SIZE, SubtitleTrack
 from ..sync.playback import finite_seconds
-from .routes import MEDIA_COOKIE, peer_body, room_error, verify_origin
+from .routes import MEDIA_COOKIE, json_body, peer_body, room_error, verify_origin
 from .state import RECONNECT_TOKEN, ROOM_ID, LocalVideo, RoomError, VideoSource, invite_parts
 
 media = Blueprint("room_media", __name__, url_prefix="/api/rooms")
 media.register_error_handler(RoomError, room_error)
+media.register_error_handler(subdl.SubdlError, room_error)
 
 
 @media.after_request
@@ -119,6 +122,30 @@ def add_subtitle(room_id: str):
 def host_subtitle(room_id: str, track_id: str) -> Response:
     store = current_app.extensions["watch_party_rooms"]
     return Response(store.subtitle(room_id, track_id).content, content_type="text/vtt; charset=utf-8")
+
+
+@media.post("/current/<room_id>/subtitles/subdl/search")
+def search_subdl(room_id: str) -> Response:
+    body = json_body()
+    query, language = body.get("query"), body.get("language")
+    if not isinstance(query, str) or not 0 < len(query.strip()) <= 255:
+        raise RoomError(400, "Enter a movie title, video filename, or IMDb ID.")
+    if not isinstance(language, str) or not re.fullmatch(r"[A-Z]{0,3}", language):
+        raise RoomError(400, "Choose a subtitle language.")
+    current_app.extensions["watch_party_rooms"].host_playback(room_id, None)
+    api_key = current_app.extensions["watch_party_subdl"].read()
+    if api_key is None:
+        raise RoomError(409, "Save a SubDL API key in Settings to search for subtitles.")
+    return jsonify(subdl.search(api_key, query.strip(), language))
+
+
+@media.post("/current/<room_id>/subtitles/subdl/import")
+def import_subdl(room_id: str):
+    body = json_body()
+    store = current_app.extensions["watch_party_rooms"]
+    store.host_playback(room_id, None)
+    track = subdl.download(body.get("path"), body.get("name"))
+    return jsonify(subtitles=store.add_subtitle(room_id, track)), 201
 
 
 @media.route("/peer/subtitle", methods=["POST", "HEAD"])

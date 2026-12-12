@@ -53,9 +53,10 @@ class SubtitleTracks:
     revision: int = 0
 
     def add(self, track: SubtitleTrack) -> None:
-        if len(self.tracks) >= MAX_TRACKS:
-            raise ValueError(f"This room already has {MAX_TRACKS} subtitle tracks.")
-        self.tracks[track.id] = track
+        if track.id not in self.tracks:
+            if len(self.tracks) >= MAX_TRACKS:
+                raise ValueError(f"This room already has {MAX_TRACKS} subtitle tracks.")
+            self.tracks[track.id] = track
         self.select(track.id)
 
     def select(self, track_id: str | None) -> None:

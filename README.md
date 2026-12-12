@@ -10,6 +10,8 @@ Watch Party is a private, two-person cinema that runs locally on both laptops. B
 
 The app remembers the connection for next time. **Back to your room** on Home takes you back to an active hosted room or your last guest player.
 
+Select **Fullscreen** in the player to expand the video and keep the playback controls visible. Select **Exit fullscreen** or press Esc to return to the room.
+
 ## Run the packaged app
 
 Download the ZIP for your computer from the [latest release](https://github.com/haideraqeeb/axis/releases/latest).
@@ -109,7 +111,9 @@ The original MP4 is streamed through the private Tailscale room connection. Both
 
 ## Share subtitles
 
-In the player, the host selects **Add subtitles** and chooses an SRT or WebVTT file up to 512 KiB. SRT is converted to WebVTT. The new track is selected for both viewers. Either person can switch tracks or select **Off** under **Subtitles for both viewers**. The selection survives a seek and a browser refresh while the room is open.
+In the player, the host can use **Upload subtitles** to choose an SRT or WebVTT file up to 512 KiB. To search online, open **Settings → SubDL subtitles** and save [your SubDL API key](https://subdl.com/panel/api) once on this computer. Then open **Find subtitles on SubDL** in the player. The movie’s filename is filled in automatically. You can also search by movie title or IMDb ID. Choose a language, select **Search**, then choose a release and select **Add subtitle**.
+
+The new track is selected for both viewers. Either person can switch tracks or select **Off** under **Subtitles for both viewers**. The selection survives a seek and a browser refresh while the room is open.
 
 ## Stream a torrent
 
