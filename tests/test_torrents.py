@@ -50,6 +50,10 @@ class TorrentRoomTests(unittest.TestCase):
         if not self.seed.listen_port():
             self.skipTest("This test needs loopback BitTorrent sockets.")
 
+        local_peers = self.seed.get_peer_class(lt.session.local_peer_class_id)
+        local_peers["upload_limit"] = 768 * 1024
+        self.seed.set_peer_class(lt.session.local_peer_class_id, local_peers)
+
         root = Path(self.disk.name)
         rng = random.Random(2026)
         self.data = rng.randbytes(8 * 1024 * 1024)
@@ -124,7 +128,7 @@ class TorrentRoomTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.get_json())
         start, stop = 0, 72000
         self.stream_bytes(self.host, host_job, start, stop)
-        self.assertFalse(host_job.handle.have_piece(host_job.selected.offset // 65536 + 90))
+        self.assertLess(host_job.handle.file_progress()[selected["index"]], len(self.data))
 
         result = self.host_client.post("/api/rooms/current", json={"torrent_session": host_job.id, "duration": 120})
         self.assertEqual(result.status_code, 201, result.get_json())

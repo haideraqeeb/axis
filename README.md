@@ -12,6 +12,8 @@ The app remembers the connection for next time. **Back to your room** on Home ta
 
 ## Run the packaged app
 
+Download the ZIP for your computer from the [latest release](https://github.com/haideraqeeb/axis/releases/latest).
+
 1. Extract the archive for your platform. On Apple silicon macOS, open **Watch Party.app**. On Windows x64, open **Watch Party.exe** from inside the extracted **Watch Party** folder so its support files stay beside it.
 2. The app opens your default browser at [http://127.0.0.1:5000](http://127.0.0.1:5000). If the port is occupied, close the app using it and launch Watch Party again.
 3. Choose **Host a room** or **Join a room**. Select **Quit app** in the browser when you’re done watching.
@@ -31,6 +33,10 @@ python packaging/build.py
 On Windows x64, use `python -m pip install -e . pyinstaller==6.22.3` and `python packaging/build.py`. The manual GitHub Actions workflow runs these steps on a Windows runner. [Package Windows x64](https://github.com/haideraqeeb/axis/actions/workflows/package-windows.yml)
 
 The builder runs the source tests, freezes the app, then tests the extracted archive with an empty runtime `PATH` and a fresh local profile. Finished archives and SHA-256 checksums go in `dist/`.
+
+### Publish a release
+
+Set the version in `pyproject.toml` and push the commit to `main`. Push a matching tag such as `v0.1.0`. The release workflow builds and verifies both packages, then publishes the ZIPs, checksums, and setup instructions together. [Release workflow](https://github.com/haideraqeeb/axis/actions/workflows/release.yml)
 
 ## Build and run from source
 
