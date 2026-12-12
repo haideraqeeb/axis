@@ -11,6 +11,7 @@ from .job import TorrentJob
 from .source import MAX_METAINFO, TorrentVideo
 
 IDLE_SECONDS = 600
+DHT_BOOTSTRAP_NODES = "dht.libtorrent.org:25401,dht.transmissionbt.com:6881,router.bittorrent.com:6881"
 
 
 @dataclass
@@ -28,6 +29,7 @@ class TorrentManager:
     def __init__(self, settings: dict | None = None):
         self._settings = {
             "listen_interfaces": "0.0.0.0:0,[::]:0",
+            "dht_bootstrap_nodes": DHT_BOOTSTRAP_NODES,
             "alert_mask": lt.alert.category_t.error_notification | lt.alert.category_t.storage_notification,
             **(settings or {}),
         }

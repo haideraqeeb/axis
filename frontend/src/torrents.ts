@@ -4,6 +4,9 @@ import { RoomRequestError } from './rooms'
 export type TorrentStatus = {
   id: string
   state: 'metadata' | 'waiting_for_peers' | 'buffering' | 'ready' | 'unsupported' | 'error'
+  peers: number
+  known_peers?: number
+  tracker_count?: number
   files: { index: number; path: string; size: number }[] | null
   stream_url: string | null
   error: string | null

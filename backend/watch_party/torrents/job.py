@@ -13,6 +13,7 @@ from .source import MAX_METAINFO, TorrentVideo
 
 PIECE_WAIT = 8
 READ_AHEAD = 4 * 1024 * 1024
+DHT_RETRY_DELAY = 15
 
 
 class PieceUnavailable(Exception):
@@ -56,6 +57,12 @@ class TorrentJob:
         self._piece_length = 0
         self._file_count = 0
         self._pending_priorities: list[int] | None = None
+        self._tracker_count = len(params.trackers)
+        self._dht_retry_at = (
+            monotonic() + DHT_RETRY_DELAY
+            if kind == "magnet" and not self._tracker_count and settings.get("enable_dht", True)
+            else None
+        )
         self._error: str | None = None
         self._changed = Condition()
         self._closed = False
@@ -172,6 +179,8 @@ class TorrentJob:
             state = "buffering"
         return {
             "id": self.id, "state": state, "peers": stats.num_peers, "error": self._error,
+            "known_peers": stats.list_peers,
+            "tracker_count": self._tracker_count,
             "range_stalled": self._stalled,
             "files": [file.snapshot() for file in self._files.values()] if self._files is not None else None,
             "stream_url": f"/api/torrents/{self.id}/stream" if self.selected is not None and not self._error else None,
@@ -193,6 +202,11 @@ class TorrentJob:
                                 future.set_result(alert.buffer)
                     elif isinstance(alert, (lt.file_error_alert, lt.torrent_error_alert)):
                         self._error = "BitTorrent could not read or store the video on this laptop."
+                if self._dht_retry_at is not None and monotonic() >= self._dht_retry_at:
+                    self._dht_retry_at = None
+                    # The first lookup may have run before the DHT routing table was ready.
+                    if not self._error and not self.handle.status().has_metadata:
+                        self.handle.force_dht_announce()
                 if (
                     self._pending_priorities is not None and not self._error
                     and self.handle.get_file_priorities() == self._pending_priorities

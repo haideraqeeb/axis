@@ -67,6 +67,16 @@ export function TorrentDraft({
         </>
       )}
       {message && <p role="status">{message}</p>}
+      {status && status.files === null && !failure && (
+        <div className="setup-step">
+          {status.known_peers !== undefined && (
+            <p>{status.peers} connected · {status.known_peers} known</p>
+          )}
+          {status.state === 'waiting_for_peers' && status.tracker_count === 0 && (
+            <p>This link has no tracker addresses. If discovery stalls, try the original magnet with trackers or the .torrent file.</p>
+          )}
+        </div>
+      )}
       {failure && <p role="alert">{failure}</p>}
       <div className="panel-actions">
         <button type="button" disabled={!duration || !connected || busy || !!failure} onClick={() => onCreate(duration)}>
