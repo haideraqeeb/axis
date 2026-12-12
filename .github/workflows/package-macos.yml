@@ -1,0 +1,43 @@
+name: Package macOS arm64
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          architecture: arm64
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: network-helper/go.mod
+          cache-dependency-path: network-helper/go.sum
+      - name: Install macOS build dependencies
+        run: |
+          python -m pip download --only-binary=:all: --no-deps --platform macosx_14_0_arm64 \
+            --dest build/package-wheels libtorrent==2.0.15
+          python -m pip install -e . pyinstaller==6.22.3 \
+            build/package-wheels/libtorrent-2.0.15-cp313-cp313-macosx_14_0_arm64.whl
+      - name: Build and verify macOS bundle
+        run: python packaging/build.py
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/*-macos-arm64.zip
+          archive: false
+          if-no-files-found: error
+          retention-days: 7

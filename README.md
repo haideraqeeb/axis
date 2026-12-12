@@ -32,7 +32,9 @@ python -m pip install -e . pyinstaller==6.22.3 build/package-wheels/libtorrent-2
 python packaging/build.py
 ```
 
-On Windows x64, use `python -m pip install -e . pyinstaller==6.22.3` and `python packaging/build.py`. The manual GitHub Actions workflow runs these steps on a Windows runner. [Package Windows x64](https://github.com/haideraqeeb/axis/actions/workflows/package-windows.yml)
+On Windows x64, use `python -m pip install -e . pyinstaller==6.22.3` and `python packaging/build.py`.
+
+On GitHub, open the packaging workflow for your platform, select **Run workflow** on `main`, then download the ZIP from **Artifacts** when the run finishes. [Package macOS arm64](https://github.com/haideraqeeb/axis/actions/workflows/package-macos.yml) · [Package Windows x64](https://github.com/haideraqeeb/axis/actions/workflows/package-windows.yml)
 
 The builder runs the source tests, freezes the app, then tests the extracted archive with an empty runtime `PATH` and a fresh local profile. Finished archives and SHA-256 checksums go in `dist/`.
 
